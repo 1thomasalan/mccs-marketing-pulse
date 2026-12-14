@@ -37,13 +37,14 @@ P.mapRows=function(rows){
   const col=k=>{const j=ix(k);return r=>j>=0?r[j]:''};
   const id=col('Post ID'),page=plat==='ig'?col('Account username'):col('Page name'),link=col('Permalink'),type=col('Post type'),
     pt=col('Publish time'),title=col('Title'),desc=col('Description'),views=col('Views'),reach=col('Reach'),
-    rx=plat==='ig'?col('Likes'):col('Reactions'),cm=col('Comments'),sh=col('Shares'),sv=col('Saves'),lc=col('Link Clicks'),fo=col('Follows'),tc=col('Total clicks');
+    // v86: Facebook 'Viewers' kept as vw (FB exports have no Reach column); campaigns add it to IG reach as people reached
+    rx=plat==='ig'?col('Likes'):col('Reactions'),cm=col('Comments'),sh=col('Shares'),sv=col('Saves'),lc=col('Link Clicks'),fo=col('Follows'),tc=col('Total clicks'),hasVw=plat==='fb'&&ix('Viewers')>=0,vw=col('Viewers');
   const out=[];
   for(let k=1;k<rows.length;k++){const r=rows[k];if(!r||r.length<3||!id(r))continue;
     const t=P.pacificToUTC(pt(r));if(t==null)continue;
     let cap=(title(r)||'');const d2=desc(r)||'';cap=cap&&d2?cap+' — '+d2:(cap||d2);
     out.push({id:id(r),plat,page:page(r)||'',link:link(r),type:type(r),t,d:P.jstKey(t),cap:cap.replace(/\s+/g,' ').trim().slice(0,280),
-      v:num(views(r)),re:num(reach(r)),rx:num(rx(r)),cm:num(cm(r)),sh:num(sh(r)),sv:num(sv(r)),lc:num(lc(r)),tc:num(tc(r)),fo:num(fo(r))});
+      v:num(views(r)),re:num(reach(r)),rx:num(rx(r)),cm:num(cm(r)),sh:num(sh(r)),sv:num(sv(r)),lc:num(lc(r)),tc:num(tc(r)),fo:num(fo(r)),...(hasVw?{vw:num(vw(r))}:{})});
   }
   return {plat,rows:out};
 };
@@ -371,6 +372,78 @@ P.spoParse=function(values){const out=[];if(values&&values.length>=2){const c=co
   for(const r of values.slice(1)){const name=g(r,'Sponsor');if(!name)continue;out.push({id:g(r,'Sponsor ID')||P.sNorm(name).replace(/ /g,'-'),name,kw:splitList(g(r,'Keywords')),cat:g(r,'Category'),s:g(r,'Contract start','Start'),e:g(r,'Contract end','End'),ch:splitList(g(r,'Channels')),notes:g(r,'Notes')})}}
   if(!out.some(x=>x.id==='paid-other'))out.push({id:'paid-other',name:'Paid ad (sponsor not listed)',kw:[],cat:'Other',s:'',e:'',ch:[],notes:''});return out};
 P.spoKw=x=>x.id==='paid-other'?[]:[...new Set([...(x.kw||[]),x.name].map(k=>P.sNorm(k,1)).filter(k=>k.length>=3))];
+// ---- v86 campaigns. Pure logic, no DOM. Data: payload.campaigns from the Strategic Events sheet's Campaigns tab, parsed by P.campParse
+// (the publisher calls it with the tab's values, same code as the app). Columns: Campaign, Subtitle, Start, End, Phases, Match keywords,
+// Post IDs, Accounts, Web paths, Slide names, Owner, Status. All dates and times JST.
+//  Phases: 'YYYY-MM-DD[ HH:MM]: label' separated by ';' (or new lines). The last phase is the reveal.
+//  Slide names: exact ScreenCloud slide or file names; 'YYYY-MM-DD: name' marks the day a slide is scheduled to start.
+//  A name without a file extension also matches slides whose name or on-screen text contains it.
+const campPath=p=>String(p||'').trim().replace(/^https?:\/\/[^/]+/i,'').replace(/[?#].*$/,'').replace(/\/+$/,'').toLowerCase();
+const CAMP_EXT=/\.(mp4|mov|m4v|webm|jpe?g|png|gif|webp|pdf|pptx?)$/i;
+P.campPhase=function(x){x=String(x||'').trim();if(!x)return null;
+  const m=x.match(/^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\/\d{1,2}\/\d{4})(?:[ T]+(\d{1,2}):(\d{2})\s*(am|pm)?)?\s*[:\u2013\u2014-]\s*(.*)$/i);
+  if(!m){return null}const d=P.evDate(m[1]);if(!d)return null;let tm='';
+  if(m[2]!=null){let h=+m[2];if(m[4]){h%=12;if(/pm/i.test(m[4]))h+=12}if(h<24&&+m[3]<60)tm=pad2(h)+':'+m[3]}
+  return {d,tm,label:m[5].trim()}};
+P.campParse=function(values){if(!values||values.length<2)return [];const c=cols(values[0]),g=(r,...n)=>{const i=c(...n);return i<0?'':String(r[i]==null?'':r[i]).trim()};
+  const out=[],seen=new Set();
+  for(const r of values.slice(1)){const name=g(r,'Campaign');if(!name||/^\(example\)|^example:/i.test(name))continue;const s=P.evDate(g(r,'Start')),e0=P.evDate(g(r,'End'));if(!s)continue;const e=e0&&e0>=s?e0:s;
+    let id=P.sNorm(name).replace(/ /g,'-')+'-'+s.slice(0,4);while(seen.has(id))id+='-2';seen.add(id);
+    const phases=splitList(g(r,'Phases')).map(P.campPhase).filter(Boolean).sort((a,b)=>(a.d+a.tm)<(b.d+b.tm)?-1:1);
+    const slides=splitList(g(r,'Slide names','Slides','TV slides')).map(x=>{const m=x.match(/^(\d{4}-\d{1,2}-\d{1,2})\s*:\s*(.+)$/);return m?{name:m[2].trim(),d:P.evDate(m[1])}:{name:x,d:''}});
+    const st=g(r,'Status').toLowerCase();
+    out.push({id,name,sub:g(r,'Subtitle'),s,e,phases,kw:splitList(g(r,'Match keywords','Keywords')),posts:splitList(g(r,'Post IDs','Posts')).map(x=>x.replace(/[^\d_]/g,'')).filter(Boolean),
+      accts:splitList(g(r,'Accounts')).map(x=>x.replace(/^@/,'')),paths:splitList(g(r,'Web paths','Web pages')).map(campPath).filter(Boolean),slides,owner:g(r,'Owner'),status:/hid/.test(st)?'hidden':/end/.test(st)?'ended':''})}
+  return out};
+// tolerate a campaign that came from an older or hand-made payload: every list present, dates valid
+P.campNorm=function(c){if(!c||!c.name)return null;const s=P.evDate(c.s||c.start);if(!s)return null;const e=P.evDate(c.e||c.end);const L=x=>Array.isArray(x)?x:splitList(x);
+  return {id:c.id||P.sNorm(c.name).replace(/ /g,'-')+'-'+s.slice(0,4),name:String(c.name),sub:c.sub||'',s,e:e&&e>=s?e:s,
+    phases:L(c.phases).map(p=>typeof p==='string'?P.campPhase(p):p&&p.d?{d:P.evDate(p.d),tm:p.tm||'',label:String(p.label||'')}:null).filter(p=>p&&p.d).sort((a,b)=>(a.d+a.tm)<(b.d+b.tm)?-1:1),
+    kw:L(c.kw).map(String),posts:L(c.posts).map(String),accts:L(c.accts).map(x=>String(x).replace(/^@/,'')),paths:L(c.paths).map(campPath).filter(Boolean),
+    slides:L(c.slides).map(x=>typeof x==='string'?{name:x,d:''}:{name:String(x.name||''),d:P.evDate(x.d)||''}).filter(x=>x.name),owner:c.owner||'',status:c.status||''}};
+// a phase's moment in ms: its JST time, or 00:00 JST on its day
+P.campAt=(d,tm)=>{const [y,m,dd]=d.split('-').map(Number);const [h,mi]=(tm||'00:00').split(':').map(Number);return Date.UTC(y,m-1,dd,h,mi)-9*36e5};
+// status, day X of N, phase states. now = ms (Date.now())
+P.campStat=function(c,now){const t=P.jstKey(now),k=c.status==='hidden'?'hidden':c.status==='ended'?'ended':t<c.s?'upcoming':t>c.e?'ended':'running';
+  const of=P.daysBetween(c.s,c.e),day=t<c.s?0:t>c.e?of:P.daysBetween(c.s,t);
+  const ph=c.phases.map((p,i)=>({...p,i,at:P.campAt(p.d,p.tm),reveal:i===c.phases.length-1&&c.phases.length>1}));let nx=null;
+  for(const p of ph){p.st=p.at<=now?'done':!nx?(nx=p,'next'):'up'}
+  const rev=ph.length>1?ph[ph.length-1]:null;
+  return {k,t,day,of,phases:ph,next:nx,reveal:rev,toNext:nx?nx.at-now:null,toReveal:rev&&rev.at>now?rev.at-now:null,frac:of?Math.max(0,Math.min(1,day/of)):0}};
+// '4 days', '9 days 21 hrs', '3 hrs 10 min'
+P.campLeft=function(ms){if(ms==null||ms<0)return '';const m=Math.floor(ms/6e4),d=Math.floor(m/1440),h=Math.floor(m%1440/60),mi=m%60,pl=(n,w)=>n+' '+w+(n===1?'':'s');
+  return d>=2?pl(d,'day')+(h?' '+h+' hr'+(h===1?'':'s'):''):d===1?'1 day'+(h?' '+h+' hr'+(h===1?'':'s'):''):h?h+' hr'+(h===1?'':'s')+(mi?' '+mi+' min':''):pl(Math.max(1,mi),'minute')};
+// matched posts: pinned IDs always (any date); keyword matches only when published inside the campaign dates and on the listed accounts (if any)
+P.campPosts=function(c,posts){const pin=new Set(c.posts.map(String)),acc=new Set(c.accts.map(x=>x.toLowerCase())),kws=[...new Set(c.kw.map(k=>P.sNorm(k,1)).filter(k=>k.length>=3))];
+  const KI=kws.length?P.kwIndex([[1,kws]]):null,out=[];
+  for(const r of posts||[]){if(pin.has(String(r.id))){out.push(Object.assign({why:'pinned'},{r}));continue}
+    if(!KI||!r.d||r.d<c.s||r.d>c.e)continue;if(acc.size&&!acc.has(String(r.page).toLowerCase()))continue;
+    if(KI(P.sNorm(r.cap||'',1)).has(1))out.push({r,why:'keyword'})}
+  return out.sort((a,b)=>(a.r.t||0)-(b.r.t||0))};
+// GA4 page rows for the campaign's web paths (prefix match), by day for [from,to]. Row: [day, views, users, avg engagement sec per user, key events]
+P.campWeb=function(c,web,from,to){const ps=c.paths.map(campPath).filter(Boolean);const pg=(web||[]).filter(x=>x.kind==='pg');if(!ps.length||!pg.length)return null;
+  let thru='',start='';for(const x of pg){if(x.end>thru)thru=x.end;if(!start||x.start<start)start=x.start}const D=P.webDaily(web),hit=new Map();
+  const ok=p=>{let r=hit.get(p);if(r==null){const q=campPath(p);r=ps.some(x=>q===x||q.startsWith(x));hit.set(p,r)}return r};
+  const days=[],pages=new Map();for(let k=from;k<=to;k=P.addDays(k,1)){if(k>thru||k<start){days.push([k,null,null,null,null]);continue}let v=0,u=0,es=0,ke=0;
+    for(const r of D.pg.get(k)||[])if(ok(r[0])){v+=r[1];u+=r[2];es+=(r[3]||0)*r[2];ke+=r[4]||0;const o=pages.get(r[0])||[r[0],0,0];o[1]+=r[1];o[2]+=r[2];pages.set(r[0],o)}
+    days.push([k,v,u,u?es/u:0,ke])}
+  return {days,pages:[...pages.values()].sort((a,b)=>b[1]-a[1]),thru,start}};
+// slides: each listed name (exact, case-insensitive), then names without an extension as a contains match, then keyword matches on the slide NAME only (on-screen text is not used: later clue slides carry no campaign words).
+// all = sgAll() entries {name, now, hist, first, last, ocr}. Only slides on screens during the campaign (or now) join from keywords.
+P.campSlides=function(c,all,today){all=all||[];const by=new Map(all.map(x=>[String(x.name).trim().toLowerCase(),x])),out=[],seen=new Set();
+  const over=x=>(x.first||today)<=c.e&&(x.last||today)>=c.s;
+  for(const sl of c.slides){const k=sl.name.trim().toLowerCase(),x=by.get(k);if(x){seen.add(x.name);out.push({name:x.name,d:sl.d,item:x,listed:1});continue}
+    if(!CAMP_EXT.test(sl.name)){const n=P.sNorm(sl.name);const L=n.length>=3?all.filter(y=>!seen.has(y.name)&&over(y)&&(' '+P.sNorm(y.name)+' ').includes(' '+n+' ')):[];
+      if(L.length){L.forEach(y=>{seen.add(y.name);out.push({name:y.name,d:sl.d,item:y,listed:1,via:sl.name})});continue}}
+    out.push({name:sl.name,d:sl.d,item:null,listed:1})}
+  const kws=[...new Set(c.kw.map(k=>P.sNorm(k,1)).filter(k=>k.length>=3))];
+  if(kws.length){const KI=P.kwIndex([[1,kws]]);for(const y of all){if(seen.has(y.name)||!over(y))continue;if(KI(P.sNorm(y.name,1)).has(1)){seen.add(y.name);out.push({name:y.name,d:'',item:y,listed:0})}}}
+  return out};
+// day-by-day social change from saved lifetime snapshots {postId:[[exportDay, views, reach, eng, linkClicks],...]}; null until two export days exist
+P.campTrend=function(snaps,ids){if(!snaps||!ids||!ids.length)return null;const by=new Map();
+  for(const id of ids){const L=snaps[id];if(!Array.isArray(L))continue;for(const s of L){if(!s||!s[0])continue;const o=by.get(s[0])||[0,0,0,0];for(let j=0;j<4;j++)o[j]+=+s[j+1]||0;by.set(s[0],o)}}
+  const ds=[...by.keys()].sort();if(ds.length<2)return null;const pts=ds.map(d=>[d,...by.get(d)]);
+  return {pts,deltas:pts.slice(1).map((p,i)=>[p[0],Math.max(0,p[1]-pts[i][1]),Math.max(0,p[2]-pts[i][2]),Math.max(0,p[3]-pts[i][3]),Math.max(0,p[4]-pts[i][4])])}};
 // v46 program family tree: a Parent column (program ID or name) rolls children up into parents.
 // A parent's keywords become its own plus every descendant's keywords and names, so anything that matches Veranda also counts for Ocean Breeze and Clubs.
 P.progTree=function(progs){if(!Array.isArray(progs))return progs;const by=new Map(),nm=new Map();for(const p of progs){by.set(p.id,p);for(const n of [p.facility,p.program&&!p.facility?p.program:''])if(n)nm.set(P.sNorm(n,1),p);if(!p.kwOwn)p.kwOwn=(p.kw||[]).slice();p.kids=[];p.up=[]}

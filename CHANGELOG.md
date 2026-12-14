@@ -2,6 +2,18 @@
 
 Newest first. Every version is a git tag; see Settings › Version history in the app.
 
+## v86 (2026-12-14)
+Campaigns: a running campaign page for posts, web page and TV slides together
+- New Campaigns view (dock on laptop and larger; Events page and Today on phones): day X of N, phases with a countdown to the next clue and the reveal, totals so far, and one card per touchpoint
+- Campaigns come from a new Campaigns tab in the Strategic Events sheet: dates, phases, keywords, pinned post IDs, web paths and TV slide names. No code change is needed to add one
+- Posts: pinned IDs always count; keyword matches only inside the campaign dates; collaborator accounts never. Each card compares views with that account's typical post over the last 90 days
+- Website: GA4 page views and users by day for the campaign's web paths, with the days before the start for context
+- TV: each listed slide shows its own status (running, scheduled for its date, or no plays yet). Plays leave out the Marketing Office Screens by default, with a switch to include them
+- While a campaign runs it gets a pinned first tile in Today's Top content and an entry at the top of Today; matching posts and pages carry the campaign's name tag
+- Search: a search that names a campaign offers its page, and the search report can use the campaign's dates, posts, web paths and slides
+- Facebook Viewers are now kept from the export, so people reached adds FB viewers and IG reach (labeled as added together)
+- Search reports warn about late signage plays only past 48 hours, since the plays sync can trail by up to two days
+
 ## v85 (2026-12-14)
 Search report: finds TV slides by the words on them, and says how far each source's data goes
 - Signage search and search reports now read the text on each slide, not just its file name, so a slide named with a short code is found by the words people see on screen

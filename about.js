@@ -15,6 +15,7 @@ const ABOUT_SRC=[
  ['Digital signage','ScreenCloud, read automatically','Every 15 minutes; slide plays nightly 01:20 JST'],
  ['Strategic events & programs','The Strategic Events and Programs list (Google Sheet)','Alan edits it; read at each publish'],
  ['Production calendar','Wrike Event Calendar export (Excel)','Alan, every Monday'],
+ ['Campaigns','Strategic Events sheet, Campaigns tab (dates, phases, keywords, post IDs, web paths, TV slide names)','Alan or staff edit it; read at each publish. Pulse matches posts, GA4 pages and slide plays to each campaign'],
  ['Event and program links','Strategic Events sheet, Links tab, plus your Review answers','Each publish; answers stay on your device']];
 const ABOUT_LINKS=[
  ['MCCS Digital Pulse folder (Google Drive)','Everything Pulse keeps in Drive, with a READ ME that explains each item','https://drive.google.com/drive/folders/1MAN-4ueWHP27gVIbaeYS9FUcJFKMFyOr','g'],

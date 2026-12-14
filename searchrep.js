@@ -6,7 +6,7 @@ if(typeof HI==='object'){HI.doc=HI.doc||'<path d="M7 3h7l5 5v13H7z"/><path d="M1
 const SR={q:'',o:null,drop:new Set(),rev:0,B:null};
 const SRD={exact:1,dates:'around',cmp:1,detail:'hi',ch:{so:1,we:1,em:1,sg:1}};
 function srOpt(){let s={};try{s=JSON.parse(localStorage.pulseSrOpt||'{}')}catch(e){}return Object.assign({},SRD,s,{ch:Object.assign({},SRD.ch,s.ch||{})})}
-function srSave(){const o=SR.o;try{localStorage.pulseSrOpt=JSON.stringify({exact:o.exact,dates:o.dates==='custom'||o.dates==='search'?'around':o.dates,cmp:o.cmp,detail:o.detail,ch:o.ch})}catch(e){}}
+function srSave(){const o=SR.o;try{localStorage.pulseSrOpt=JSON.stringify({exact:o.exact,dates:o.dates==='custom'||o.dates==='search'||o.dates==='campaign'?'around':o.dates,cmp:o.cmp,detail:o.detail,ch:o.ch})}catch(e){}}
 const srSens=o=>o.exact?{sens:{fzDf:0}}:{};
 const srCH=k=>({so:'Social',we:'Web',em:'Email',sg:'Signage'})[k];
 function srFind(q,o){const sn=srSens(o),F={so:[],em:[],sg:[]};
@@ -27,6 +27,7 @@ function srWeb(q,o,ws,we,rel){if(!S.web.length)return [];const wr=P.webRange(S.w
   if(rel&&typeof SM==='object'&&SM.on()){try{SM.related('web',pages,kw.map(x=>({item:pages[x.i]})),idx,q,null).forEach(x=>{out.push(x.item[0]);rel.add('we:'+x.item[0])})}catch(e){console.warn('sr rel web',e)}}
   return out}
 function srWin(F,o){const t=P.todayKey();setRange();
+  {const c=o.dates==='campaign'&&o.cp&&typeof cpGet==='function'?cpGet(o.cp):null;if(c)return {ws:c.s,we:c.e<t?c.e:t,how:`the ${c.name} campaign dates`,cp:c}}// v86
   if(o.dates==='range')return {ws:S.s,we:S.e,how:'the current date range'};
   if(o.dates==='search'&&o.cs&&o.ce&&o.cs<=o.ce)return {ws:o.cs,we:o.ce,how:`the dates picked in search (${o.gsLab||'search dates'})`};
   if(o.dates==='custom'&&o.cs&&o.ce&&o.cs<=o.ce)return {ws:o.cs,we:o.ce,how:'custom dates you picked'};
@@ -37,6 +38,8 @@ function srWin(F,o){const t=P.todayKey();setRange();
   let we=P.addDays(ds[ds.length-1],7);if(we>t)we=t;return {ws:P.addDays(ds[a],-30),we,how:'the latest matches, 30 days before to 7 after',older:a>0}}
 function srBuild(q,o){const F=srFind(q,o),W=srWin(F,o),{ws,we}=W,inW=d=>d&&d>=ws&&d<=we,ctx={postById:evById(),web:S.web,email:emCamps()};
   const keys={so:F.so.filter(r=>inW(r.d)).map(r=>'so:'+r.id),we:srWeb(q,o,ws,we,F.rel).map(p=>'we:'+p),em:F.em.filter(c=>inW(c.date)).map(c=>'em:'+c.id),sg:F.sg.filter(s=>s.now||sgOver(s,ws,we)).map(s=>'sg:'+s.raw)};
+  // v86: a campaign's own posts (pinned + keyword), web paths and slides join the report on its dates
+  if(W.cp&&typeof cpReportKeys==='function'){try{const K=cpReportKeys(W.cp,ws,we);for(const k of ['so','we','sg']){const have=new Set(keys[k]);K[k].forEach(x=>{if(!have.has(x)){keys[k].push(x);have.add(x)}})}}catch(e){console.warn('sr campaign',e)}}
   const items=[];HCH.forEach(k=>{if(o.ch[k])keys[k].forEach(key=>{if(!SR.drop.has(key))items.push({key,ch:k,state:'manual'})})});
   const R=P.evRoll({id:'sr',name:q,ps:ws,pe:we},items,ctx);
   let plays=null;if(o.ch.sg&&R.sg.slides.length&&typeof spSlide==='function'&&typeof SPL!=='undefined'&&SPL.data){plays=0;for(const s of R.sg.slides){const x=spSlide(s,ws,we);if(x)plays+=x.p}}
@@ -57,7 +60,7 @@ function srData(B,o){const T=srThru(),we=B.W.we,ws=B.W.ws,chs=HCH.filter(k=>o.ch
   const gap=(lab,d,pl)=>{if(!d||d>=we)return;warns.push({t:d<ws?`${lab}: none in Pulse for these dates yet (newest is ${fd(d)})`:`${lab} stop at ${fd(d)} (newest in Pulse), so ${P.addDays(d,1)===we?esc(P.fmtDate(we))+' is':esc(P.rangeLabel(P.addDays(d,1),we))+' are'} not counted`,w:1})};
   if(chs.includes('so')){parts.push(`Facebook to ${T.fb?fd(T.fb):'—'}, Instagram to ${T.ig?fd(T.ig):'—'}`);const s=[T.fb,T.ig].filter(Boolean).sort()[0];if(s&&s<we&&P.daysBetween(s,we)-1>2)gap('Social posts',s,1)}
   if(chs.includes('we')){parts.push(`web pages (GA4) to ${T.we?fd(T.we):'—'}`);gap('Web numbers',T.we,1)}
-  if(chs.includes('sg')){parts.push(`signage plays to ${T.sg?fd(T.sg):'—'}`);gap('Slide plays',T.sg,1)}
+  if(chs.includes('sg')){parts.push(`signage plays to ${T.sg?fd(T.sg):'—'}`);if(T.sg&&P.daysBetween(T.sg,we)-1>2)gap('Slide plays',T.sg,1)}/* v86: plays sync runs up to ~1.7 days late, so warn only past 48 h */
   return {T,line:parts.length?'data in Pulse: '+parts.join(' · '):'',warns}}
 function srScope(B,o){const {C,W}=B,chs=HCH.filter(k=>o.ch[k]&&B.keys[k].length);const up=updOf(['fb','ig','web','email']);
   const DD=srData(B,o);return scopeLine([esc(P.rangeLabel(W.ws,W.we))+(o.dates==='range'?'':` (${esc(W.how)})`),...DD.warns,DD.line,chs.map(srCH).join(', ')||'no channels','keyword matches, '+(o.exact?'exact':'with close spellings')+(B.relN?` + ${B.relN} related by meaning`:''),chs.includes('so')?'social: posts published in range, lifetime metrics, organic + paid as Meta reports them':'',exclSlot(),chs.includes('sg')?'slide plays beside the total':'',
@@ -75,18 +78,19 @@ function srOpen(q){q=String(q||'').trim();if(!q)return;if(SR.q!==q){SR.drop=new 
   if(typeof gsClose==='function')gsClose(true);srPaint(true)}
 function srPaint(first){const o=SR.o,q=SR.q;let B;try{B=srBuild(q,o)}catch(e){console.error(e);toast("Couldn't build this report. Try a shorter search.",{type:'err'});return}SR.B=B;
   const alt=srBuild(q,Object.assign({},o,{exact:o.exact?0:1,cmp:0})),altN=alt.items.length,n=B.items.length,ev=srEvent(q);
-  const cnt=k=>B.keys[k].filter(x=>!SR.drop.has(x)).length,{ws,we}=B.W,dropN=HCH.reduce((a,k)=>a+B.keys[k].filter(x=>SR.drop.has(x)).length,0);
+  const cnt=k=>B.keys[k].filter(x=>!SR.drop.has(x)).length,cp=typeof cpFind==='function'?(o.cp&&cpGet(o.cp))||cpFind(q):null,{ws,we}=B.W,dropN=HCH.reduce((a,k)=>a+B.keys[k].filter(x=>SR.drop.has(x)).length,0);
   const chip=(on,attr,label,dis)=>`<button class="chip sm ${on?'on':''}" ${attr} ${dis?'disabled':''} aria-pressed="${on?'true':'false'}">${label}</button>`;
   const all=HCH.flatMap(k=>B.keys[k]);
   const rev=SR.rev?`<div class="srrev">${all.length?all.map(key=>{const i=srInfo(key,B);if(!i)return '';const off=SR.drop.has(key)||!o.ch[i.ch];
       return `<button class="srit ${off?'off':''}" data-srk="${esc(key)}" ${!o.ch[i.ch]?'disabled':''} aria-pressed="${off?'false':'true'}"><span class="srbox">${off?'':hic('check',13)}</span><span class="ib"><span class="t">${esc(i.t)}</span><span class="s"><span class="cb ${i.ch}">${HN[i.ch]}</span>${B.rel&&B.rel.has(key)?'<span class="srrel">related</span>':''}${esc(i.s)}</span></span><span class="n"><b>${i.v}</b><small>${i.u}</small></span></button>`}).join(''):'<p class="mut sm">Nothing matched in these dates.</p>'}</div>`:'';
   const html=`<div class="srop"><div class="mut sm"><span class="tag camp">REPORT</span>Built from your search</div><h3 style="margin-top:8px">“${esc(q)}”</h3>
    ${ev?`<div class="srev"><span class="ic">${hic('flag',16)}</span><span class="t"><b>${esc(ev.name)}</b> is a Strategic Event<small>${esc(hrng(ev.s,ev.e))} · uses its hand-checked connections</small></span><button class="hbtn sm ghost" data-nav="event:${esc(ev.id)}">Event report</button></div>`:''}
+   ${cp?`<div class="srev cp"><span class="ic">${hic('flag',16)}</span><span class="t"><b>${esc(cp.name)}</b> is a campaign<small>${esc(hrng(cp.s,cp.e))} · ${o.dates==='campaign'?'report uses its dates, posts, web paths and slides':'use its dates to include its pinned posts, web paths and slides'}</small></span><span class="cpbtns">${o.dates==='campaign'?'':`<button class="hbtn sm" id="srCpUse">Use campaign</button>`}<button class="hbtn sm ghost" data-nav="campaign:${esc(cp.id)}">Campaign page</button></span></div>`:''}
    <div class="sro"><h4>Channels</h4><div class="chips">${HCH.map(k=>chip(o.ch[k]&&B.keys[k].length,`data-src="${k}"`,`<i class="dot ${k}"></i>${HN[k]} ${cnt(k)}`,!B.keys[k].length)).join('')}</div></div>
    <div class="sro"><h4>Matches</h4><div class="chips">${chip(o.exact,'data-srx="1"',`Exact matches only · ${o.exact?n:altN}`)}${chip(!o.exact,'data-srx="0"',`Include close spellings · ${o.exact?altN:n}`)}</div>
     <p class="mut sm" style="margin:8px 0 0">${altN===n?'This search has no close-spelling matches.':o.exact?`${Math.abs(altN-n)} more would come in with close spellings (typos and similar words).`:`Close spellings add ${Math.abs(n-altN)} item${Math.abs(n-altN)===1?'':'s'}. Check them in the list.`}</p>
     ${B.relN?`<p class="mut sm" style="margin:6px 0 0">${B.relN} item${B.relN===1?' is':'s are'} related by meaning (Smart matches is on). They're marked “related” in the list.</p>`:''}<button class="srlink" id="srRev">${SR.rev?'Hide the list':`Review the ${n} item${n===1?'':'s'}${dropN?` · ${dropN} removed`:''} · remove any that don't belong`} ›</button>${rev}</div>
-   <div class="sro"><h4>Dates</h4><div class="chips">${o.dates==='search'?chip(1,'data-srd="search"',`Search dates · ${esc(o.gsLab||'')}`):''}${chip(o.dates==='around','data-srd="around"','Around the matches')}${chip(o.dates==='range','data-srd="range"','Current range')}${chip(o.dates==='custom','data-srd="custom"','Custom')}</div>
+   <div class="sro"><h4>Dates</h4><div class="chips">${o.dates==='search'?chip(1,'data-srd="search"',`Search dates · ${esc(o.gsLab||'')}`):''}${cp?chip(o.dates==='campaign','data-srd="campaign"',`Campaign dates · ${esc(cp.name)}`):''}${chip(o.dates==='around','data-srd="around"','Around the matches')}${chip(o.dates==='range','data-srd="range"','Current range')}${chip(o.dates==='custom','data-srd="custom"','Custom')}</div>
     ${o.dates==='custom'?`<div class="srdt"><label>From<input type="date" id="srCs" value="${esc(o.cs||ws)}"></label><label>To<input type="date" id="srCe" value="${esc(o.ce||we)}"></label></div>`:''}
     ${(()=>{const w=srData(B,o).warns;return w.length?`<p class="srerr" style="margin:8px 0 0">${w.map(x=>x.t).join('. ')}.</p>`:''})()}<p class="mut sm" style="margin:8px 0 0">${esc(P.rangeLabel(ws,we))} · ${esc(B.W.how)}${B.W.older?`. Older matches are left out${o.cmp?' here and used for the comparison':''}; use Custom to include them.`:''}</p></div>
    <div class="sro"><h4>Compare</h4><div class="chips">${chip(!o.cmp,'data-src2="0"','No comparison')}${chip(o.cmp,'data-src2="1"','vs. the same weekdays last year')}</div>
@@ -98,7 +102,8 @@ function srPaint(first){const o=SR.o,q=SR.q;let B;try{B=srBuild(q,o)}catch(e){co
 function srBind(){const o=SR.o,re=()=>{srSave();srPaint()};
   $$('[data-src]').forEach(b=>b.onclick=()=>{const k=b.dataset.src;o.ch[k]=o.ch[k]?0:1;re()});
   $$('[data-srx]').forEach(b=>b.onclick=()=>{o.exact=+b.dataset.srx;re()});
-  $$('[data-srd]').forEach(b=>b.onclick=()=>{const was=o.dates;o.dates=b.dataset.srd;if(o.dates==='custom'&&(was==='search'||!o.cs)&&SR.B){o.cs=SR.B.W.ws;o.ce=SR.B.W.we}re()});
+  {const u=$('#srCpUse');if(u)u.onclick=()=>{const c=cpFind(SR.q)||cpGet(o.cp);if(!c)return;o.cp=c.id;o.dates='campaign';u.disabled=true;u.textContent='Using campaign…';srPaint();toast(`Report now uses ${c.name}: its dates, posts, web paths and slides`)}}
+  $$('[data-srd]').forEach(b=>b.onclick=()=>{const was=o.dates;o.dates=b.dataset.srd;if(o.dates==='campaign'&&!o.cp){const c=cpFind(SR.q);if(c)o.cp=c.id;else o.dates='around'}if(o.dates==='custom'&&(was==='search'||!o.cs)&&SR.B){o.cs=SR.B.W.ws;o.ce=SR.B.W.we}re()});
   $$('[data-src2]').forEach(b=>b.onclick=()=>{o.cmp=+b.dataset.src2;re()});
   $$('[data-srl]').forEach(b=>b.onclick=()=>{o.detail=b.dataset.srl;re()});
   const dt=()=>{const a=$('#srCs').value,b=$('#srCe').value;if(a&&b&&a>b){toast('The From date is after the To date.',{type:'err'});return}o.cs=a;o.ce=b;srPaint()};
@@ -174,7 +179,8 @@ function srPrint(){const B=SR.B;if(!B||!B.items.length)return;const {R,C,o,W}=B,
   closeSheet();$('#rStyleBar').innerHTML='<span class="srclean">Clean style</span>';$('#report').classList.add('show');scrollTo(0,0);$('#report').scrollTop=0;fit()}
 // ---------- hook into global search ----------
 (function(){if(typeof gsRender!=='function')return;const _gr=gsRender;
-  gsRender=function(){_gr.apply(this,arguments);const L=GS.last,s=$('#gbody .gsum');if(!L||!s||!L.q.trim())return;const tot=L.R.reduce((a,x)=>a+x.res.length,0);if(!tot)return;
+  gsRender=function(){_gr.apply(this,arguments);const L=GS.last,s=$('#gbody .gsum');if(!L||!s||!L.q.trim())return;const tot=L.R.reduce((a,x)=>a+x.res.length,0);if(!tot){const cp=typeof cpFind==='function'?cpFind(L.q):null;if(cp){const d=document.createElement('div');d.className='srev gs cp';d.innerHTML=`<span class="ic">${hic('flag',16)}</span><span class="t"><b>${esc(cp.name)}</b> is a campaign<small>${esc(hrng(cp.s,cp.e))} · its matched posts, web page and TV slides</small></span><button class="hbtn sm ghost" data-nav="campaign:${esc(cp.id)}">Campaign page</button>`;s.parentNode.insertBefore(d,s)}return}
     const b=document.createElement('button');b.className='gsrep';b.innerHTML=`${hic('doc',15)}Create report`;b.onclick=e=>{e.preventDefault();srOpen(L.q)};
     const w=document.createElement('div');w.className='gsumrow';s.parentNode.insertBefore(w,s);w.appendChild(s);w.appendChild(b);
-    const ev=srEvent(L.q);if(ev){const d=document.createElement('div');d.className='srev gs';d.innerHTML=`<span class="ic">${hic('flag',16)}</span><span class="t"><b>${esc(ev.name)}</b> is a Strategic Event<small>${esc(hrng(ev.s,ev.e))} · hand-checked connections</small></span><button class="hbtn sm ghost" data-nav="event:${esc(ev.id)}">Event report</button>`;w.parentNode.insertBefore(d,w)}}})();
+    const ev=srEvent(L.q);if(ev){const d=document.createElement('div');d.className='srev gs';d.innerHTML=`<span class="ic">${hic('flag',16)}</span><span class="t"><b>${esc(ev.name)}</b> is a Strategic Event<small>${esc(hrng(ev.s,ev.e))} · hand-checked connections</small></span><button class="hbtn sm ghost" data-nav="event:${esc(ev.id)}">Event report</button>`;w.parentNode.insertBefore(d,w)}
+    const cp=typeof cpFind==='function'?cpFind(L.q):null;if(cp){const d=document.createElement('div');d.className='srev gs cp';d.innerHTML=`<span class="ic">${hic('flag',16)}</span><span class="t"><b>${esc(cp.name)}</b> is a campaign<small>${esc(hrng(cp.s,cp.e))} · posts, web page and TV slides in one place</small></span><span class="cpbtns"><button class="hbtn sm ghost" data-nav="campaign:${esc(cp.id)}">Campaign page</button><button class="hbtn sm ghost" id="gsCpRep">Report</button></span>`;w.parentNode.insertBefore(d,w);const rb=d.querySelector('#gsCpRep');rb.onclick=e=>{e.preventDefault();rb.textContent='Opening…';SR.q='';srOpen(L.q);if(SR.o){SR.o.cp=cp.id;SR.o.dates='campaign';srPaint()}}}}})();
