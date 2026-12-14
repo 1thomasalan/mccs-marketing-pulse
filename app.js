@@ -444,7 +444,7 @@ function spEraseHTML(){const pass=!!localStorage.pulsePass;return `<div class="s
  <div class="scbtns"><button class="sb-back" id="spEBk">Back up first</button><button class="sb-erase" id="spEGo">Erase all data</button><button class="sb-cancel" id="spECancel">Cancel</button></div></div>`}
 async function eraseAll(){S.posts=[];S.web=[];S.email=[];S.ev=null;SG.data=null;SG.meta=null;SG.priv=null;
  await DB.set('posts',[]);await DB.set('web',[]);await DB.set('email',[]);await DB.set('events',null);await DB.set('sg:data',null);
- ['pulseImp','pulsePass','pulseSynced','pulseWebSynced','pulseEmailSynced','pulseEventsSynced','pulseEvDec','pulseSgLog'].forEach(k=>localStorage.removeItem(k));
+ ['pulseImp','pulsePass','pulseSynced','pulseWebSynced','pulseEmailSynced','pulseEventsSynced','pulseEvDec','pulseSgLog','pulseSgOcr'].forEach(k=>localStorage.removeItem(k));
  closeSettings(false);render();toast('Erased everything Pulse held on this device')}
 function spNav(focus){const desk=spDesk(),cur=SP.stack[SP.stack.length-1],page=desk&&cur==='root'?'appearance':cur,par=spG(page)&&spG(page).parent;
  $$('#setp .spage').forEach(p=>{const id=p.id.slice(3);p.classList.toggle('cur',id===page);p.classList.toggle('under',!desk&&SP.stack.includes(id)&&id!==page)});
@@ -780,11 +780,13 @@ function gsRangeLabel(){const r=gsRange();return r?P.rangeLabel(r.s,r.e):'all da
 function gsApplyRange(){const r=gsRange();if(!r)return false;S.preset=GSR.k;if(GSR.k==='custom'){S.s=r.s;S.e=r.e;const n=P.daysBetween(r.s,r.e);S.ce=P.addDays(r.s,-1);S.cs=P.addDays(S.ce,-(n-1))}setRange();return true}
 function gsWebPages(){if(!S.web.length)return null;const rr=gsRange()||{s:'2024-01-01',e:P.todayKey()};const wr=P.webRange(S.web,rr.s,rr.e);if(!webHas(wr))return null;const pg=wr.pages.filter(p=>!P.NOISE_PAGES.includes(p[0]));return {wr,pg,key:'w|'+rr.s+'|'+rr.e+'|'+pg.length+'|'+pg.slice(0,5).map(p=>p[1]).join()}}
 // signage: read-only view of SG.data (slides, playlists, locations, offline screens); signage.js is untouched
-const SGF={name:[1,s=>s.name],sub:[.6,s=>`${s.kind} ${s.sub}`]};const GSG=new WeakMap();
+// v85: signage search also reads the slide's file name split into words and the text on the slide (ScreenCloud OCR), so a
+// campaign slide named e.g. 'MCCS-TV TXRH clue 1' is found by the words on it ('something legendary')
+const SGF={name:[1,s=>s.name],file:[.9,s=>s.raw?P.slideNorm(s.raw):''],ocr:[.6,s=>s.ocr||''],sub:[.6,s=>`${s.kind} ${s.sub}`]};const GSG=new WeakMap();
 const GSGK={k:'',l:null};
 function gsSign(){const d=SG.data,all=sgAll();if(!d&&!all.length)return [];const kk=(d?d.checked:'')+'|'+SGA.k;if(GSGK.k===kk&&GSGK.l)return GSGK.l;const pl=n=>(SGC[n]||[n])[0];const l=[];
   // v66: slides in rotation now + every slide that played before (first/last play days; search keeps the ones that overlap its date range)
-  all.forEach(i=>l.push({k:'slide',name:sgName(i.name),raw:i.name,first:i.first,last:i.last,now:i.now,hist:i.hist,p:i.p,kind:i.hist?'Slide':i.kind==='video'?'Video':'Still',sub:i.hist?sgSpanTxt(i)+(i.p?' · '+P.fmt(i.p)+' plays':''):(i.playlist?pl(i.playlist)+' playlist':'In rotation')+(i.first&&i.first<P.todayKey()?' · since '+P.fmtDate(i.first):'')}));
+  all.forEach(i=>l.push({k:'slide',name:sgName(i.name),raw:i.name,ocr:i.ocr||'',first:i.first,last:i.last,now:i.now,hist:i.hist,p:i.p,kind:i.hist?'Slide':i.kind==='video'?'Video':'Still',sub:i.hist?sgSpanTxt(i)+(i.p?' · '+P.fmt(i.p)+' plays':''):(i.playlist?pl(i.playlist)+' playlist':'In rotation')+(i.first&&i.first<P.todayKey()?' · since '+P.fmtDate(i.first):'')}));
   if(!d){GSGK.k=kk;GSGK.l=l;return l}
   (d.playlists||[]).forEach(p=>l.push({k:'pl',name:pl(p.name),kind:'Playlist',sub:`${p.count} pieces in rotation`}));
   (d.groups||[]).forEach(g=>{l.push({k:'loc',loc:g.name,name:g.name,kind:'Location',sub:`${g.total} screens${g.off.length?` · ${g.off.length} offline`:' · all online'}`});(g.off||[]).forEach(s=>l.push({k:'scr',loc:g.name,name:sgName(s.name),kind:'Screen',sub:`${g.name} · offline ${sgAgo(s.since)}`}))});
@@ -879,7 +881,7 @@ async function spCheckNow(c){c=c||$('#spCheck');if(c){c.textContent='Checking…
 function syncRetry(){return $('#spCheck')?spCheckNow():sync()}
 
 // v52 app version next to the name: read from the service-worker cache actually serving the app (pulse-vNN in sw.js), so it updates itself on every deploy
-const PULSE_V='v84';
+const PULSE_V='v85';
 function pulseVer(){return localStorage.pulseVer||PULSE_V}
 (async()=>{try{if(!('caches' in window))return;const k=(await caches.keys()).map(x=>/^pulse-(v\d+)$/.exec(x)).filter(Boolean).map(m=>m[1]).sort((a,b)=>+b.slice(1)-+a.slice(1))[0];const v=k||PULSE_V;
   if(localStorage.pulseVer!==v){localStorage.pulseVer=v;document.querySelectorAll('.pver').forEach(e=>e.textContent=v)}}catch(e){}})();

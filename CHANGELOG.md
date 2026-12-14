@@ -2,6 +2,14 @@
 
 Newest first. Every version is a git tag; see Settings › Version history in the app.
 
+## v85 (2026-12-14)
+Search report: finds TV slides by the words on them, and says how far each source's data goes
+- Signage search and search reports now read the text on each slide, not just its file name, so a slide named with a short code is found by the words people see on screen
+- Slides that have left the screens keep their on-screen words on this device, so later reports still find them
+- Search reports now say how far each source's data in Pulse runs (Facebook, Instagram, web pages, signage plays)
+- When a source stops before the report's last day, the report says so in plain words, so a low web number is not mistaken for the real total
+- The Web card says its numbers are Google Analytics 4 page data and that users are added up day by day
+
 ## v84 (2026-11-24)
 Email: full year of newsletters and a 12-month summary
 - Every 2026 newsletter now shows in All campaigns, back to January 15, with open rate, click rate, opens, clicks, bounces and unsubscribes

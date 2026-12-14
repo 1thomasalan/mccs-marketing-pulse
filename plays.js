@@ -35,9 +35,14 @@ function spCat(){const D=SPL.data;if(!D||!D.days)return null;const k=(D.through|
   SPC.k=k;SPC.m=m;return m}
 // v66: slides for matching, programs, search and reports = what is in rotation now (now:1, last = today) + every slide that played before (hist:1)
 // each item keeps the ScreenCloud fields when in rotation, plus first/last play days so callers can test overlap with a date range
+// v85: remember each slide's on-screen text (OCR) on this device, so slides that have left the screens are still found by their words
+const SGO={m:null};
+function sgOcrMem(items){if(!SGO.m){try{SGO.m=JSON.parse(localStorage.pulseSgOcr||'{}')}catch(e){SGO.m={}}}let ch=0;
+  for(const it of items)if(it&&it.name&&it.ocr&&SGO.m[it.name]!==it.ocr){delete SGO.m[it.name];SGO.m[it.name]=it.ocr;ch=1}
+  if(ch){const k=Object.keys(SGO.m);if(k.length>800)k.slice(0,k.length-800).forEach(x=>delete SGO.m[x]);try{localStorage.pulseSgOcr=JSON.stringify(SGO.m)}catch(e){}}return SGO.m}
 function sgAll(){const items=(SG.data&&SG.data.items)||[],cat=spCat(),today=P.todayKey(),k=(SG.data?SG.data.checked+'|'+items.length:'')+'|'+SPC.k+'|'+today;if(SGA.k===k)return SGA.l;
   const out=[],seen=new Set();for(const it of items){if(seen.has(it.name))continue;seen.add(it.name);const c=cat&&cat.get(it.name);out.push(Object.assign({},it,{now:1,first:c&&c.first<today?c.first:today,last:today,p:c?c.p:0,days:c?c.days:0,sc:c?c.sc:0}))}
-  if(cat)for(const [n,c] of cat){if(seen.has(n))continue;out.push({name:n,hist:1,first:c.first,last:c.last,p:c.p,days:c.days,sc:c.sc})}
+  const om=sgOcrMem(items);if(cat)for(const [n,c] of cat){if(seen.has(n))continue;out.push({name:n,hist:1,first:c.first,last:c.last,p:c.p,days:c.days,sc:c.sc,ocr:om[n]||''})}
   SGA.k=k;SGA.l=out;return out}
 const sgSpanTxt=x=>x?(x.now?(x.first&&x.first<P.todayKey()?`On screens since ${P.fmtDate(x.first,{year:'numeric'})}`:'In rotation now'):`Played ${P.fmtDate(x.first)} – ${P.fmtDate(x.last,{year:'numeric'})}`):'';
 const sgOver=(x,s,e)=>!!x&&(x.first||P.todayKey())<=e&&(x.last||P.todayKey())>=s;
