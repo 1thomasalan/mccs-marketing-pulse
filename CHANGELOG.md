@@ -2,6 +2,14 @@
 
 Newest first. Every version is a git tag; see Settings › Version history in the app.
 
+## v87 (2026-12-14)
+Campaigns: Print report, an A4 campaign report to print or save as PDF
+- New Print report button at the top of every campaign page, and a Print button on the campaign banner in search
+- The report mirrors the campaign page: dates, day X of N, phase, as-of time, totals, phases, one card per touchpoint with its charts and what it means, data-scope notes, early-stop warnings and sources
+- A4 portrait, usually two pages. Clean style by default (paper-friendly); Navy and Dusk on the report bar, and the choice is remembered
+- TV plays follow the campaign page's Marketing Office Screens switch, and the report says which way it is set. Each page shows when it was printed (JST) and the organization from Settings
+- Phases cards on the campaign page now have a solid card background, so they stay easy to read over the sky
+
 ## v86 (2026-12-14)
 Campaigns: a running campaign page for posts, web page and TV slides together
 - New Campaigns view (dock on laptop and larger; Events page and Today on phones): day X of N, phases with a countdown to the next clue and the reveal, totals so far, and one card per touchpoint

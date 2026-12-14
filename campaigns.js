@@ -1,4 +1,4 @@
-// MCCS Pulse v86: Campaigns (approved mockup files/campaigns-mockup, 2026-12-14).
+// MCCS Pulse v86: Campaigns (v87: Print report, A4 Navy/Clean/Dusk, see cpPrint) (approved mockup files/campaigns-mockup, 2026-12-14).
 //  Data: evData().campaigns = [P.campParse rows] from the Strategic Events sheet's Campaigns tab, published (encrypted, inside the
 //  events payload) by the MCCS Social Media project. Optional evData().campSnaps = {postId:[[exportDay,views,reach,eng,linkClicks],...]}
 //  gives the day-by-day social change. No campaign is defined in this file: with no payload campaigns, the view shows how to add one.
@@ -136,7 +136,7 @@ function cpDetail(c){const now=Date.now(),st=P.campStat(c,now),R=cpRoll(c),so=R.
   const cards=[...R.posts.slice(0,6).map(x=>cpPostCard(x,R)),cpWebCard(R),cpTvCard(R)].filter(Boolean),more=R.posts.slice(6);
   const trend=R.trend?`<div class="card cp-trend"><h3>Social change between exports <small>all matched posts, from saved lifetime snapshots</small></h3>${cpBars(R.trend.deltas.map(d=>[d[0],d[1]]),{s:R.trend.deltas[0][0]},'so')}<div class="cp-cap">New views added between one Meta export and the next (export days ${esc(cpD(R.trend.pts[0][0]))} to ${esc(cpD(R.trend.pts[R.trend.pts.length-1][0]))}).</div></div>`
     :`<div class="cp-gap cp-sec"><b>Daily social trend:</b> Meta exports give lifetime totals per post, not daily numbers. The Facebook and Instagram numbers here are lifetime totals as of ${esc([fbW,igW].filter(Boolean)[0]||'the latest export')}. A day-by-day line appears once two exports have been saved.</div>`;
-  return `<div class="cp-v"><button class="hback" data-nav="campaigns">${hic('back',15)}Campaigns</button>
+  return `<div class="cp-v"><div class="cp-top"><button class="hback" data-nav="campaigns">${hic('back',15)}Campaigns</button><button class="hbtn sm ghost cp-prbtn cp-tap" data-cpprint="${esc(c.id)}" title="A4 campaign report to print or save as PDF">${hic('print',15)}Print report</button></div>
    <header class="cp-hero"><div class="cp-eye">Campaign${c.sub?' · '+esc(c.sub):''}</div><h1>${esc(c.name)}</h1><div class="cp-who">${esc(cpD(c.s))} to ${esc(cpD(c.e,{year:'numeric'}))}${rev?` · ${esc(rev.label)}`:''}</div>
     <div class="cp-pills">${pills}${cpStatChip(st.k)}</div>
     <div class="cp-prog"><div class="cp-bar"><span style="width:${st.frac*100}%"></span></div><div class="cp-lbl"><span>${esc(cpD(c.s))} launch</span><span>${rev?esc(cpD(rev.d))+(rev.tm?' '+cpTm(rev.tm):'')+' reveal':esc(cpD(c.e))+' end'}</span></div></div>
@@ -155,6 +155,8 @@ function bindCp(){$$('.cp-v [data-post]').forEach(b=>b.onclick=e=>{e.stopPropaga
   const o=$('#cpOffice');if(o)o.onclick=()=>{CPN.office=!CPN.office;try{localStorage.pulseCpOffice=CPN.office?'1':''}catch(e){}o.setAttribute('aria-pressed',CPN.office);o.querySelector('.cp-sw').classList.toggle('on',CPN.office);const y=scrollY;render();scrollTo(0,y);if(typeof toast==='function')toast(CPN.office?'Slide plays now include Marketing Office Screens':'Marketing Office Screens left out of slide plays')};
   if(typeof hubThumbs==='function')hubThumbs();if(typeof sgFill==='function')sgFill($('#app'));if(typeof spKick==='function')spKick('campaigns')}
 try{CPN.office=localStorage.pulseCpOffice==='1'}catch(e){}
+// Print report buttons (campaign page header, global search campaign banner)
+document.addEventListener('click',e=>{const b=e.target.closest('[data-cpprint]');if(!b)return;e.preventDefault();e.stopPropagation();cpPrintFrom(b,b.dataset.cpprint)},true);
 // countdowns tick while a campaign page is open
 setInterval(()=>{if(S.view!=='campaigns')return;const n=Date.now();document.querySelectorAll('[data-cpat]').forEach(el=>{const at=+el.dataset.cpat,l=P.campLeft(at-n);el.textContent=l?(el.dataset.bare?l:'in '+l):'now'});const t=$('#cpNow');if(t)t.textContent=cpNowTxt()},30e3);
 // press feedback before navigating (the app's global [data-nav] handler does the navigation)
@@ -190,6 +192,100 @@ function cpFind(q){const n=P.sNorm(q);if(n.length<3)return null;const L=cpVisibl
 function cpReportKeys(c,ws,we){const R=cpRoll(c),inW=d=>d&&d>=ws&&d<=we,so=R.posts.filter(x=>x.why==='pinned'||inW(x.r.d)).map(x=>'so:'+x.r.id);
   let wpg=[];if(S.web.length){const W=P.campWeb(c,S.web,ws,we);if(W)wpg=W.pages.map(p=>'we:'+p[0])}
   const sg=R.slides.filter(x=>x.item&&(x.item.now||sgOver(x.item,ws,we))).map(x=>'sg:'+x.item.name);return {so,we:wpg,sg}}
+// ---- v87: printable campaign report (A4 portrait, Navy / Clean / Dusk, aims for 2 pages) ----
+//  Uses the exec report's #report / #pages / .a4 plumbing (index.html print CSS: @page A4, one .a4 per page, colours kept).
+//  Style: the style picked on this report's bar (remembered), else a non-default Settings report style, else Clean (paper-friendly).
+//  Blocks flow onto pages by measured height; a block that doesn't fit moves to the next page (3 pages at most).
+if(!HI.print)HI.print='<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="8" rx="2"/><path d="M7 14h10v6H7z"/>';
+const CP_RS={light:'Clean',navy:'Navy',dusk:'Dusk'};
+function cpRStyle(){try{const s=localStorage.pulseCpRStyle;if(CP_RS[s])return s;const raw=JSON.parse(localStorage.pulseCfg||'{}');if(raw.rStyle&&raw.rStyle!=='navy'&&CP_RS[raw.rStyle])return raw.rStyle}catch(e){}return 'light'}
+const cpPrinted=()=>'Printed '+new Date().toLocaleString('en-US',{timeZone:'Asia/Tokyo',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'})+' JST';
+// bar chart as SVG (prints crisply; colours from the page style's CSS variables)
+function cpSvgBars(days,s,kind,W){const n=days.length;if(!n)return '';W=W||330;const H=104,top=14,bot=16,mx=Math.max(1,...days.map(d=>d[1]||0)),bw=W/n,first=days.findIndex(d=>d[0]>=s),lab=n>16;let g='';
+  days.forEach((d,i)=>{const x=i*bw,cx=x+bw/2,w=Math.min(34,bw*.62),pre=d[0]<s,na=d[1]==null,h=na?0:Math.max(d[1]?2:0,d[1]/mx*(H-top-bot));
+    if(na)g+=`<rect x="${(cx-w/2).toFixed(1)}" y="${(H-bot-(H-top-bot)*.55).toFixed(1)}" width="${w.toFixed(1)}" height="${((H-top-bot)*.55).toFixed(1)}" style="fill:none;stroke:var(--cpmu);stroke-dasharray:3 2"/>`;
+    else g+=`<rect x="${(cx-w/2).toFixed(1)}" y="${(H-bot-h).toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="2" style="fill:var(${pre?'--cppre':'--cp'+kind})"/>`;
+    if(!na)g+=`<text x="${cx.toFixed(1)}" y="${(H-bot-h-3).toFixed(1)}" text-anchor="middle" style="font-size:${n>20?7:9}px;fill:var(${pre?'--cpmu':'--cfg'})">${nf(d[1])}</text>`;
+    if(!lab||i%2===0||i===n-1)g+=`<text x="${cx.toFixed(1)}" y="${H-4}" text-anchor="middle" style="font-size:${n>12?7.5:9}px;fill:var(--cpmu)">${esc(n>9?P.fmtDate(d[0]).replace(/^\w+ /,''):cpD(d[0]).replace(/,.*/,'')+' '+P.fmtDate(d[0]).replace(/^\w+ /,''))}</text>`;
+    if(i===first&&first>0)g+=`<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="2" y2="${H-bot}" style="stroke:var(--cpacc);stroke-dasharray:3 2"/><text x="${(x-3).toFixed(1)}" y="9" text-anchor="end" style="font-size:8px;fill:var(--cpacc)">start</text>`});
+  return `<svg class="cpsv" viewBox="0 0 ${W} ${H}" role="img" aria-label="${kind==='w'?'Page views':kind==='t'?'Slide plays':'New social views'} per day"><line x1="0" x2="${W}" y1="${H-bot}" y2="${H-bot}" style="stroke:var(--cpax)"/>${g}</svg>`}
+function cpPrintKpis(R){const so=R.so,c=R.c,K=[];
+  if(R.posts.length){K.push(['Social views',nf(so.v),`Facebook ${nf(so.fbv)} + Instagram ${nf(so.igv)}. Lifetime views of the ${R.posts.length} matched post${R.posts.length>1?'s':''}.`]);
+    K.push(['People reached',nf((so.hasVw?so.fbvw:0)+so.igre),so.hasVw?`FB viewers ${nf(so.fbvw)} + IG reach ${nf(so.igre)}. Added together, so one person on both counts twice.`:`IG reach ${nf(so.igre)} only. Facebook viewers arrive with the next data publish.`]);
+    K.push(['Engagements',nf(so.e),`Reactions, likes, comments, shares, saves. FB ${nf(so.fbe)} + IG ${nf(so.ige)}.`])}
+  else K.push(['Social views','No posts yet','No post matches the keywords or pinned IDs yet.',1]);
+  if(c.paths.length)K.push(R.we&&R.we.days?['Campaign page views',nf(R.we.views),`GA4 page views, ${cpD(R.we.from)} to ${cpD(R.we.to)}. ${nf(R.we.users)} users (daily users added up).`]:['Campaign page views','No data yet','GA4 page data has no campaign days yet.',1]);
+  if(R.slides.length){const tv=R.tv,off=tv.split?(CPN.office?`Marketing Office Screens included (${nf(tv.office)} of ${nf(tv.pAll)}). `:`Marketing Office Screens left out (all screens ${nf(tv.pAll)}). `):'';
+    K.push(!tv.has?['TV slide plays','Not loaded','The plays log loads once this device is unlocked. Plays are a trend, never reach.',1]:tv.pAll?['TV slide plays',nf(tv.p),`${off}JST days to ${cpD(tv.thru)}. Plays are a trend, never reach.`]:['TV slide plays','No plays yet',`None of the ${R.slides.length} slides has a play in the log (to ${cpD(tv.thru)}).`,1])}
+  return K}
+function cpPrintPost(x,R){const r=x.r,ig=r.plat==='ig',T=cpTypical(r),when=new Date(r.t).toLocaleString('en-US',{timeZone:'Asia/Tokyo',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}),exp=ig?R.thru.ig:R.thru.fb;
+  const m=ig?[[nf(r.v),'Views'],[nf(r.re),'Reach'],[nf(r.rx),'Likes'],[nf(r.cm+r.sh+r.sv),'Comments, shares, saves']]:[[nf(r.v),'Views'],[r.vw!=null?nf(r.vw):'—','Viewers'],[nf(r.lc),'Link clicks'],[nf(r.rx+r.cm+r.sh),'Reactions, comments, shares']];
+  const cap=String(r.cap||'').replace(/\s*https?:\/\/\S+/g,'').trim()||'(no caption)',mx=T.med?Math.max(r.v,T.med):r.v;
+  return `<div class="wc cpc"><div class="cph"><div class="cpth t-${ig?'ig':'fb'}" data-cpth="${esc(r.id)}"><span>${ig?'IG':'FB'}</span></div><div class="cphm"><span class="cptag ${ig?'ig':'fb'}">${ig?'Instagram':'Facebook'}</span>${x.why==='pinned'?'<span class="cptag pin">pinned in the sheet</span>':''}
+   <div class="cpt">“${esc(cap.length>96?cap.slice(0,94)+'…':cap)}”</div><div class="cpm">${esc(cpAcct(r))} · posted ${esc(when)} JST · lifetime to the export (posts to ${esc(P.fmtDate(exp||r.d))})</div></div></div>
+   <div class="cpmr">${m.map(([v,l])=>`<div><b>${v}</b><small>${l}</small></div>`).join('')}</div>
+   ${T.med?`<div class="cpcmp"><div class="cprw"><span>Views vs ${esc(cpAcct(r))}’s typical post (median, last 90 days)</span><b>${cpX(r.v/T.med)}</b></div><div class="cphb"><i class="${ig?'ig':'fb'}" style="width:${(r.v/mx*100).toFixed(1)}%"></i></div><div class="cphb ty"><i style="width:${(T.med/mx*100).toFixed(1)}%"></i></div><div class="cprw sm"><span>This post ${nf(r.v)}</span><span>Typical ${nf(T.med)}</span></div></div>`:''}
+   <div class="cpmean"><b>What this means:</b> ${cpMean(r,T,R.c)}</div></div>`}
+function cpPrintWeb(R){const c=R.c,W=R.web,we=R.we;if(!c.paths.length)return '';const p0=c.paths[0],more=c.paths.length>1?` + ${c.paths.length-1} other path${c.paths.length>2?'s':''}`:'';
+  const hd=`<div class="cph"><div class="cpth t-we"><span>Web</span></div><div class="cphm"><span class="cptag web">Website · GA4</span><div class="cpt">Campaign web page${c.paths.length>1?'s':''}</div><div class="cpm">okinawa.usmc-mccs.org${esc(p0)}${more}${W&&we.days?` · ${esc(cpD(we.from))} to ${esc(cpD(we.to))} (GA4 days)`:''}</div></div></div>`;
+  if(!W)return `<div class="wc cpc">${hd}<div class="cpgap"><b>No web page data in Pulse yet.</b> GA4 page numbers arrive with the weekly data publish.</div></div>`;
+  const days=W.days.filter(d=>d[0]<=R.upto),miss=days.filter(d=>d[0]>=c.s&&d[1]==null).length;
+  return `<div class="wc cpc">${hd}<div class="cpmr"><div><b>${nf(we.views)}</b><small>Page views</small></div><div><b>${nf(we.users)}</b><small>Users (daily, added)</small></div><div><b>${nf(we.ke)}</b><small>Key events</small></div><div><b>${W.pages.length}</b><small>Paths with visits</small></div></div>
+   <div class="cpch">${cpSvgBars(days,c.s,'w',c.paths.length&&R.slides.length?330:680)}<div class="cpcap">Page views per GA4 day: 5 days before the start (grey) and campaign days${miss?`; ${miss} campaign day${miss>1?'s':''} after ${esc(cpD(W.thru))} not in the data yet (dashed)`:''}. GA4 doesn’t state its time zone, so a day’s edges may differ slightly from JST. Totals count campaign days only.</div></div>
+   <div class="cpmean"><b>What this means:</b> ${cpWebMean(days,c)}</div></div>`}
+function cpPrintTv(R){const c=R.c,tv=R.tv,on=CPN.office;if(!R.slides.length)return '';
+  const rows=R.slides.map(x=>{const s=cpSlideState(x,R),it=x.item;return `<tr><td>${esc(x.name.length>62?x.name.slice(0,60)+'…':x.name)}<br><small>${x.listed?'listed in the sheet':'name matches a keyword'}${it&&it.playlist?' · '+esc(it.playlist)+' playlist':''}</small></td><td class="cpss ${s.cls}">${esc(s.t)}<br><small>${esc(s.s)}</small></td></tr>`}).join('');
+  const thru=tv.thru,days=[];if(tv.has&&thru)for(let k=c.s;k<=(R.upto<thru?R.upto:thru);k=P.addDays(k,1))days.push([k,tv.daily.get(k)||0]);
+  const offTxt=!tv.split?'This plays log has no screen-group split, so Marketing Office Screens are included.':on?`Marketing Office Screens included (${nf(tv.office)} of ${nf(tv.pAll)} plays), as set on the campaign page.`:`Marketing Office Screens left out (${nf(tv.office)} of ${nf(tv.pAll)} plays came from them), as set on the campaign page.`;
+  return `<div class="wc cpc"><div class="cph"><div class="cpth t-tv"><span>TV</span></div><div class="cphm"><span class="cptag tv">Digital signage</span><div class="cpt">TV slide${R.slides.length>1?'s':''} · ${R.slides.length}</div><div class="cpm">ScreenCloud plays log ${tv.has?`runs to ${esc(cpD(thru))} (it can trail a day or two)`:'not loaded on this device'} · matched by slide name</div></div></div>
+   <table class="cpsl"><tr><th>Slide</th><th>Status</th></tr>${rows}</table>
+   ${tv.has?`<div class="cpmr"><div><b>${nf(tv.p)}</b><small>Slide plays${tv.split&&!on?', office out':''}</small></div><div><b>${nf(tv.pAll)}</b><small>All screens</small></div><div><b>${tv.split?nf(tv.office):'—'}</b><small>Marketing office</small></div><div><b>${R.slides.filter(x=>x.item&&x.item.now).length}</b><small>Running now</small></div></div>
+   <div class="cpcap cpoff">${esc(offTxt)}</div>${days.length&&tv.pAll?`<div class="cpch">${cpSvgBars(days,c.s,'t',c.paths.length&&R.slides.length?330:680)}<div class="cpcap">Plays per JST day${tv.split&&!on?', Marketing Office Screens left out':''}.</div></div>`:''}`:`<div class="cpgap"><b>Plays log not loaded.</b> It loads with the Signage view once this device is unlocked.</div>`}
+   <div class="cpmean"><b>How to read it:</b> a play is one time a slide started on a screen. It shows whether the slide is in rotation and how often, not how many people saw it, so plays are never added to reach.</div></div>`}
+function cpPrint(c){const now=Date.now(),st=P.campStat(c,now),R=cpRoll(c),cov=cpCov(R),fbW=cpWhen('fb'),igW=cpWhen('ig'),rs=cpRStyle(),rev=st.reveal,rl=P.rangeLabel(c.s,c.e);
+  const tps=[R.fb.length||c.posts.length||c.kw.length?'fb':'',R.ig.length||c.posts.length||c.kw.length?'ig':'',c.paths.length?'we':'',R.slides.length?'tv':''].filter(Boolean),rep={fb:R.fb.length>0,ig:R.ig.length>0,we:!!(R.we&&R.we.days),tv:R.tv.pAll>0},cur=st.phases.filter(p=>p.st==='done').length;
+  const pills=[st.k==='running'?`Day ${st.day} of ${st.of}`:st.k==='upcoming'?`Starts ${cpD(c.s)}`:'Ended '+cpD(c.e),st.phases.length?`Phase ${Math.max(1,cur)} of ${st.phases.length}`:'',`${tps.length} touchpoint${tps.length===1?'':'s'} · ${tps.filter(k=>rep[k]).length} reporting`,st.k==='running'?'Running':st.k==='upcoming'?'Upcoming':'Ended'].filter(Boolean);
+  const sofar=st.k==='upcoming'?'not started':`${cpD(c.s)} to ${cpD(R.upto)}`;
+  const meta=fbW&&igW&&fbW===igW?`Facebook + Instagram: Meta lifetime export received ${esc(fbW)}.`:[fbW?'Facebook export received '+esc(fbW):'',igW?'Instagram export received '+esc(igW):''].filter(Boolean).join(' · ');
+  const nx=st.next,nextTxt=nx?`${nx.reveal?'Reveal':'Next phase'}: ${esc(nx.label)} · ${esc(cpD(nx.d))}${nx.tm?' '+cpTm(nx.tm):''} JST (in ${esc(P.campLeft(nx.at-now))})`:'';
+  const head=`<div class="cphead"><div class="ttl">${esc(c.name)}</div><div class="st">Campaign report${c.sub?' · '+esc(c.sub):''} · ${esc(cpD(c.s))} to ${esc(cpD(c.e,{year:'numeric'}))}${rev?' · '+esc(rev.label):''} · ${esc(CFG.rOrg)}</div>
+   <div class="cppl">${pills.map((p,i)=>`<span class="${i===0?'on':''}">${esc(p)}</span>`).join('')}</div>
+   <div class="cppg"><div class="cpbar"><i style="width:${(st.frac*100).toFixed(1)}%"></i></div><div class="cplb"><span>${esc(cpD(c.s))} launch</span>${nextTxt?`<span class="cpnx">${nextTxt}</span>`:''}<span>${rev?esc(cpD(rev.d))+(rev.tm?' '+cpTm(rev.tm):'')+' reveal':esc(cpD(c.e))+' end'}</span></div></div>
+   <div class="cpasof">All times JST. Data as of ${esc(cpNowTxt())}. <span class="cpPrinted">${esc(cpPrinted())}</span>.${meta?' '+meta:''}</div>
+   ${scopeLine([...cov.w,'data in Pulse: '+cov.parts.join(' · '),'social: pinned posts plus keyword matches published '+esc(P.rangeLabel(c.s,c.e)),'collaborator accounts left out',c.accts.length?'accounts: '+esc(c.accts.join(', ')):''],'rscope cpscope')}</div>`;
+  const K=cpPrintKpis(R);
+  const kpis=`<div class="cpsec"><div class="cpst">Campaign totals so far <small>${esc(sofar)} · all touchpoints</small></div><div class="cpk" style="--k:${K.length}">${K.map(([l,v,s,na])=>`<div class="wc"><span class="pill">${l}</span><div class="bv${na?' na':''}">${v}</div><div class="bs">${esc(s)}</div></div>`).join('')}</div></div>`;
+  const t=st.t,phases=st.phases.length?`<div class="cpsec"><div class="cpst">Phases <small>JST · done, next, upcoming</small></div><div class="cpphs" style="--k:${st.phases.length}">${st.phases.map(p=>{const lab=p.st==='done'?(p.d===t?'✓ Live today':'✓ Done · live since '+cpD(p.d).replace(/^\w+, /,'')):p.st==='next'?'Next · in '+P.campLeft(p.at-now):p.reveal?'Reveal':'Upcoming';
+    return `<div class="wc cpph ${p.st==='done'?'done':p.st==='next'?'nextp':'upc'}${p.reveal?' rev':''}"><div class="cpps">${esc(lab)}</div><div class="cppd">${esc(cpD(p.d))}${p.tm?' · '+cpTm(p.tm):''}</div><div class="cppn">${esc(p.label)}</div></div>`}).join('')}</div></div>`:'';
+  const posts=R.posts.slice(0,6),rows=[];for(let i=0;i<posts.length;i+=2)rows.push(`<div class="cpg2${posts.length-i===1?' one':''}">${posts.slice(i,i+2).map(x=>cpPrintPost(x,R)).join('')}</div>`);
+  if(rows.length)rows[0]=`<div class="cpsec"><div class="cpst">By touchpoint <small>each card names its account and dates</small></div>${rows[0]}</div>`;
+  const web=cpPrintWeb(R),tv=cpPrintTv(R),more=R.posts.slice(6);
+  const trend=R.trend?`<div class="wc cpc"><div class="cpt" style="margin:0">Social change between exports <small class="cpsm">all matched posts, from saved lifetime snapshots</small></div><div class="cpch">${cpSvgBars(R.trend.deltas.map(d=>[d[0],d[1]]),R.trend.deltas[0][0],'s',680)}<div class="cpcap">New views added between one Meta export and the next (export days ${esc(cpD(R.trend.pts[0][0]))} to ${esc(cpD(R.trend.pts[R.trend.pts.length-1][0]))}).</div></div></div>`
+    :`<div class="cpgap"><b>Daily social trend:</b> Meta exports give lifetime totals per post, not daily numbers. The Facebook and Instagram numbers here are lifetime totals as of ${esc([fbW,igW].filter(Boolean)[0]||'the latest export')}. A day-by-day line appears once two exports have been saved.</div>`;
+  const moreT=more.length?`<div class="wc cpc"><div class="cpt" style="margin:0">${more.length} more matched post${more.length>1?'s':''}</div><table class="cpsl"><tr><th>Post</th><th>Views</th></tr>${more.slice(0,12).map(x=>`<tr><td>${esc(cpAcct(x.r))} · ${esc(cpD(x.r.d))}<br><small>${esc(String(x.r.cap||'').slice(0,90))}</small></td><td>${nf(x.r.v)}</td></tr>`).join('')}</table>${more.length>12?`<p class="cpcap">Plus ${more.length-12} more on the campaign page.</p>`:''}</div>`:'';
+  const touch=[web,tv].filter(Boolean),tRows=touch.length===2?[`<div class="cpg2">${touch.join('')}</div>`]:touch.map(h=>`<div class="cpg1">${h}</div>`);
+  if(!rows.length&&tRows.length)tRows[0]=`<div class="cpsec"><div class="cpst">By touchpoint <small>each card names its account and dates</small></div>${tRows[0]}</div>`;
+  const src=`Sources: Facebook and Instagram, Meta lifetime post exports (publish times converted from Pacific to JST)${fbW||igW?', received '+esc(fbW||igW):''} · Website, GA4 “Pages and screens” daily export${R.web?' (to '+esc(cpD(R.web.thru))+')':''} · TV, ScreenCloud plays log (slide starts${R.tv.thru?', to '+esc(cpD(R.tv.thru)):''}) · matching follows the Campaigns tab in the Strategic Events sheet · collaborator accounts left out · ${esc(CFG.rOrg)}`;
+  const blocks=[head,kpis,phases,...rows,...tRows,trend,moreT].filter(Boolean);
+  const pg=(i)=>`<div class="a4 st-${rs} cpA4"><div class="hd"><b>${esc(CFG.rHead)}</b><span>${i?esc(c.name)+' · ':''}${esc(rl)}</span></div><div class="cpbody"></div><div class="ft"><span>${src}</span><span class="cpfpn"><span class="cpPrinted">${esc(cpPrinted())}</span> · page ${i+1}</span></div></div>`;
+  const pages=$('#pages');pages.innerHTML='';closeSheet&&$('#sheet').classList.contains('show')&&closeSheet();
+  $('#rStyleBar').innerHTML=Object.entries(CP_RS).map(([k,l])=>`<button data-cprs="${k}" class="${rs===k?'on':''}" aria-pressed="${rs===k}">${l}</button>`).join('');
+  $('#report').classList.add('show','cprep');{const h=$('#report .rbar>span');if(h){if(h.dataset.orig==null)h.dataset.orig=h.textContent;h.textContent='Campaign report · A4 portrait · pick Clean, Navy or Dusk, then Save as PDF (or print)'}}
+  const tmp=document.createElement('div');let cur_=null,n=0;const add=()=>{tmp.innerHTML=pg(n++);cur_=tmp.firstElementChild;pages.appendChild(cur_);return cur_};add();
+  const fits=p=>{const ft=p.querySelector('.ft'),b=p.querySelector('.cpbody'),lim=p.getBoundingClientRect().top+ft.offsetTop-6;return b.getBoundingClientRect().bottom<=lim+.5};
+  for(const h of blocks){tmp.innerHTML=h;const el=tmp.firstElementChild;const body=cur_.querySelector('.cpbody');body.appendChild(el);if(!fits(cur_)&&body.children.length>1&&n<3){el.remove();add().querySelector('.cpbody').appendChild(el)}}
+  const all=$$('#pages .cpA4');all.forEach((p,i)=>{const s=p.querySelector('.cpfpn');s.lastChild.textContent=` · page ${i+1} of ${all.length}`;p.classList.toggle('cpclip',!fits(p))});
+  // post thumbnails when this device has them (else the coloured tile stays)
+  $$('#pages [data-cpth]').forEach(async el=>{try{const u=typeof thumbFor==='function'?await thumbFor(el.dataset.cpth):null;if(u){el.style.backgroundImage=`url("${u}")`;el.classList.add('img')}}catch(e){}});
+  $$('[data-cprs]').forEach(b=>b.onclick=()=>{const k=b.dataset.cprs;try{localStorage.pulseCpRStyle=k}catch(e){}$$('#pages .cpA4').forEach(a=>{a.classList.remove('st-light','st-navy','st-dusk');a.classList.add('st-'+k)});$$('[data-cprs]').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',x===b)});toast(CP_RS[k]+' style')});
+  scrollTo(0,0);$('#report').scrollTop=0;fit();return all.length}
+// open the report from a button: instant pressed state + label, then the report, then a toast that says what to do next
+function cpPrintFrom(btn,id){const c=cpGet(id);if(!c){toast('Couldn’t find this campaign. Pull to refresh, then try again.',{type:'err'});return}const lab=btn.innerHTML;btn.classList.add('cp-pressed','cp-busy');btn.setAttribute('aria-busy','true');btn.innerHTML=`${hic('print',15)}Preparing…`;
+  setTimeout(()=>{let ok=0;try{if(typeof gsClose==='function')gsClose(true)}catch(e){}try{ok=cpPrint(c)}catch(e){console.error('campaign print',e)}btn.innerHTML=lab;btn.classList.remove('cp-pressed','cp-busy');btn.removeAttribute('aria-busy');
+    if(ok)toast(`Campaign report ready · ${ok} A4 page${ok>1?'s':''} · tap Save as PDF`);else{$('#report').classList.remove('show','cprep');toast('Couldn’t build the report. The campaign page is fine; try again after the next data publish.',{type:'err'})}},40)}
+// keep "Printed …" current when the print dialog opens; reset the report bar for other reports
+window.addEventListener('beforeprint',()=>{const t=cpPrinted();$$('#pages .cpA4 .cpPrinted').forEach(s=>s.textContent=t)});
+{const rb=$('#rBack');if(rb)rb.addEventListener('click',()=>{$('#report').classList.remove('cprep');const h=$('#report .rbar>span');if(h&&h.dataset.orig!=null)h.textContent=h.dataset.orig})}
 (function(){const st=document.createElement('style');st.textContent=`
 :root{--cp-web:#9ee6d2;--cp-tv:#d8c2ff}
 .cp-v{padding-bottom:40px}.cp-v .hback{margin-top:16px}
@@ -259,4 +355,46 @@ function cpReportKeys(c,ws,we){const R=cpRoll(c),inW=d=>d&&d>=ws&&d<=we,so=R.pos
 .t-cp{background:linear-gradient(150deg,#2a2236,#7a5a6a 55%,#f3d9a4)}.cb.cp{color:var(--glow)}.cp-tc{border-color:color-mix(in srgb,var(--glow) 45%,var(--line))!important}.cp-tcs{font-size:11.5px;color:var(--mut2);margin-top:6px;line-height:1.4}
 .evtag.cp{color:var(--glow)}.cp-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .srev.cp{margin:10px 0}.srev .cpbtns{display:flex;gap:6px;flex-wrap:wrap}
+.srev.cp{flex-wrap:wrap}.srev.cp .t{flex:1 1 200px}.srev.cp .cpbtns{margin-left:auto}@media(max-width:560px){.srev.cp .cpbtns{flex-basis:100%;padding-left:26px}}
+.cp-top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px}.cp-v .cp-top .hback{margin-top:0}
+.cp-prbtn{display:inline-flex;align-items:center;gap:7px}.cp-prbtn.cp-busy{opacity:.75;pointer-events:none}
+.cp-ph{background:var(--card);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-color:rgba(255,255,255,.16)}.cp-pst{color:rgba(238,241,246,.82)}.cp-pd{color:var(--txt)}.cp-pn{color:rgba(238,241,246,.86)}
+.cp-ph.nextp{background:color-mix(in srgb,var(--glow) 12%,var(--card))}
+.a4.cpA4{--cpw:#1f9e85;--cpt:#7b5cd6;--cps:#c77d12;--cppre:#c9ced8;--cpmu:#5b6478;--cpax:#cfd4de;--cpacc:#c8102e;--cpmb:#fff6e3;--cpmbd:#f0d9a8;--cpmt:#9a5a07;--cptr:#e8ebf1;--cpok:#16803f;--cpsch:#a8650b;padding:10mm 10mm 13mm}
+.a4.cpA4.st-navy{--cpacc:#f0363b}
+.a4.cpA4.st-dusk{--cpw:#9ee6d2;--cpt:#d8c2ff;--cps:#f3d9a4;--cppre:rgba(255,255,255,.28);--cpmu:rgba(238,241,246,.66);--cpax:rgba(255,255,255,.25);--cpacc:#f3d9a4;--cpmb:rgba(243,217,164,.12);--cpmbd:rgba(243,217,164,.35);--cpmt:#f3d9a4;--cptr:rgba(255,255,255,.12);--cpok:#9ee6b4;--cpsch:#f3d9a4}
+.a4.cpA4 .hd{padding-bottom:3mm}.a4.cpA4 .hd b{font-size:12.5pt}.a4.cpA4 .hd span{font-size:8pt;padding:1.4mm 4.5mm;max-width:120mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.a4.cpA4 .ttl{font-size:27pt;margin:4mm 0 .5mm;line-height:1.1}.a4.cpA4 .st{margin-bottom:2.5mm;font-size:8pt}
+.cpA4 .cppl{display:flex;gap:2mm;justify-content:center;flex-wrap:wrap}.cpA4 .cppl span{font-size:7.2pt;padding:.9mm 3mm;border-radius:999px;border:1px solid var(--rule);color:var(--sub)}.cpA4 .cppl span.on{border-color:var(--cpacc);color:var(--fg);font-weight:700}
+.cpA4 .cppg{max-width:150mm;margin:2.5mm auto 0}.cpA4 .cpbar{height:1.6mm;border-radius:2mm;background:var(--rule);overflow:hidden}.cpA4 .cpbar i{display:block;height:100%;background:var(--cpacc);border-radius:2mm}
+.cpA4 .cplb{display:flex;justify-content:space-between;gap:3mm;font-size:6.6pt;color:var(--sub);margin-top:1mm}.cpA4 .cpnx{color:var(--fg);font-weight:600;text-align:center}
+.cpA4 .cpasof{text-align:center;font-size:6.8pt;color:var(--sub);margin:2mm 0 0;line-height:1.45}.cpA4 .scope.cpscope{margin:1mm auto 0;font-size:6.3pt}
+.cpA4 .cpsec{margin-top:3.2mm}.cpA4 .cpst{font-family:"Iowan Old Style","Palatino Linotype",Georgia,serif;font-size:12pt;margin:3.2mm 0 1.6mm;display:flex;justify-content:space-between;align-items:baseline;gap:3mm}.cpA4 .cpsec>.cpst{margin-top:0}
+.cpA4 .cpst small{font-family:Inter,"Helvetica Neue",Arial,sans-serif;font-size:6pt;letter-spacing:.8px;text-transform:uppercase;color:var(--sub)}
+.cpA4 .cpk{display:grid;grid-template-columns:repeat(var(--k),minmax(0,1fr));gap:2.4mm}.cpA4 .cpk .wc{padding:2.6mm;text-align:center}.cpA4 .cpk .pill{min-width:0;width:auto;font-size:6.6pt;padding:1mm 2.5mm;margin-bottom:1.5mm;white-space:nowrap}
+.cpA4 .cpk .bv{font-size:18pt;font-weight:800;margin:.5mm 0;font-variant-numeric:tabular-nums}.cpA4 .cpk .bv.na{font-size:11pt;color:var(--cpmu);margin:2.5mm 0}.cpA4 .cpk .bs{font-size:6pt;color:var(--cpmu);line-height:1.35}
+.cpA4 .cpphs{display:grid;grid-template-columns:repeat(var(--k),minmax(0,1fr));gap:2.4mm}.cpA4 .cpph{padding:2.4mm 2.8mm;border-radius:9px}.cpA4 .cpps{font-size:6pt;letter-spacing:.8px;text-transform:uppercase;color:var(--cpmu);font-weight:700}
+.cpA4 .cpph.done .cpps{color:var(--cpok)}.cpA4 .cpph.nextp{border:1.5px solid var(--cpacc)}.cpA4 .cpph.nextp .cpps{color:var(--cpacc)}.cpA4 .cpph.rev{border-style:dashed}
+.cpA4 .cppd{font-family:"Iowan Old Style","Palatino Linotype",Georgia,serif;font-size:10pt;margin:.8mm 0 .4mm}.cpA4 .cppn{font-size:6.8pt;line-height:1.35}
+.cpA4 .cpg2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3mm;margin-top:3mm;align-items:start}.cpA4 .cpg2.one{grid-template-columns:minmax(0,1fr)}.cpA4 .cpst+.cpg2,.cpA4 .cpst+.cpg1{margin-top:0}.cpA4 .cpg1{margin-top:3mm}
+.cpA4 .cpbody>.cpgap,.cpA4 .cpbody>.wc{margin-top:3mm}
+.cpA4 .cpc{padding:3mm;display:flex;flex-direction:column;gap:2mm;border-radius:10px}.cpA4 .cph{display:flex;gap:2.5mm;align-items:flex-start}
+.cpA4 .cpth{width:13mm;height:13mm;flex:none;border-radius:2.4mm;display:grid;place-items:center;color:#fff;font-size:6.5pt;font-weight:700;letter-spacing:.6px;background-size:cover;background-position:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}.cpA4 .cpth.img span{display:none}
+.cpA4 .cphm{min-width:0;flex:1}.cpA4 .cptag{display:inline-block;font-size:5.6pt;letter-spacing:.6px;text-transform:uppercase;padding:.3mm 1.6mm;border-radius:999px;border:1px solid;margin-right:1.2mm;font-weight:700}
+.cpA4 .cptag.fb{color:var(--cfb)}.cpA4 .cptag.ig{color:var(--cig)}.cpA4 .cptag.web{color:var(--cpw)}.cpA4 .cptag.tv{color:var(--cpt)}.cpA4 .cptag.pin{color:var(--cpmu)}
+.cpA4.st-light .cptag.web,.cpA4.st-navy .cptag.web{color:#137a66}
+.cpA4 .cpt{font-family:"Iowan Old Style","Palatino Linotype",Georgia,serif;font-size:9.6pt;line-height:1.2;margin-top:.8mm;overflow-wrap:anywhere}.cpA4 .cpsm{font-family:Inter,"Helvetica Neue",Arial,sans-serif;font-size:6pt;color:var(--cpmu);margin-left:2mm}
+.cpA4 .cpm{font-size:6pt;color:var(--cpmu);line-height:1.4;margin-top:.6mm;overflow-wrap:anywhere}
+.cpA4 .cpmr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1.5mm;border-top:1px solid var(--cline);padding-top:1.8mm}.cpA4 .cpmr b{display:block;font-size:11.5pt;font-weight:700;font-variant-numeric:tabular-nums}
+.cpA4 .cpmr small{display:block;font-size:5.4pt;letter-spacing:.4px;text-transform:uppercase;color:var(--cpmu);line-height:1.25;margin-top:.3mm}
+.cpA4 .cpcmp{font-size:6.4pt}.cpA4 .cprw{display:flex;justify-content:space-between;gap:2mm;color:var(--cpmu)}.cpA4 .cprw b{color:var(--cfg)}.cpA4 .cprw.sm{font-size:6pt;margin-top:.6mm}
+.cpA4 .cphb{height:1.7mm;border-radius:1mm;background:var(--cptr);margin-top:.8mm;overflow:hidden}.cpA4 .cphb i{display:block;height:100%;border-radius:1mm;background:var(--cppre)}.cpA4 .cphb i.fb{background:var(--cfb)}.cpA4 .cphb i.ig{background:var(--cig)}
+.cpA4 .cpmean{font-size:6.8pt;line-height:1.42;padding:1.8mm 2.4mm;border-radius:2.4mm;background:var(--cpmb);border:1px solid var(--cpmbd)}.cpA4 .cpmean b{color:var(--cpmt)}
+.cpA4 .cpch svg{display:block;width:100%;height:auto;overflow:visible}.cpA4 .cpcap{font-size:5.8pt;color:var(--cpmu);line-height:1.4;margin:.8mm 0 0}.cpA4 .cpoff{margin:0}
+.cpA4 table.cpsl{font-size:6.6pt}.cpA4 table.cpsl th{font-size:6pt;padding:1mm 1.4mm}.cpA4 table.cpsl td{padding:1mm 1.4mm;vertical-align:top;color:var(--cfg)}.cpA4 table.cpsl small{font-size:5.6pt;color:var(--cpmu)}
+.cpA4 table.cpsl td:first-child{max-width:0;width:54%;overflow-wrap:anywhere}.cpA4 .cpss.live{color:var(--cpok);font-weight:700}.cpA4 .cpss.sched{color:var(--cpsch);font-weight:600}.cpA4 .cpss.wait,.cpA4 .cpss.none{color:var(--cpmu)}
+.cpA4 .cpgap{font-size:6.6pt;line-height:1.45;padding:2mm 2.6mm;border-radius:2.4mm;border:1px dashed var(--rule);color:var(--sub)}.cpA4 .cpgap b{color:var(--fg)}
+.cpA4 .cpc .cpgap{border-color:var(--cline);color:var(--cpmu)}.cpA4 .cpc .cpgap b{color:var(--cfg)}
+.cpA4 .ft{display:flex;justify-content:space-between;gap:4mm;bottom:5mm;left:10mm;right:10mm;font-size:5.6pt;line-height:1.4}.cpA4 .ft .cpfpn{white-space:nowrap;flex:none}
+@media print{.a4.cpA4 .cpth,.a4.cpA4 svg,.a4.cpA4 .wc,.a4.cpA4 .cpbar i,.a4.cpA4 .cphb i{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 `;document.head.appendChild(st)})();
