@@ -1,0 +1,24 @@
+name: Signage slide report (one-off, encrypted)
+on:
+  workflow_dispatch:
+    inputs:
+      pub: {description: requester public key (base64), required: true}
+      match: {description: regex, default: 'txrh|texas roadhouse|legendary'}
+      since: {description: YYYY-MM-DD, default: '2026-12-11'}
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q cryptography pillow
+      - env:
+          SCREENCLOUD_API_KEY: ${{ secrets.SCREENCLOUD_API_KEY }}
+          REPORT_PUB: ${{ inputs.pub }}
+          MATCH: ${{ inputs.match }}
+          SINCE: ${{ inputs.since }}
+        run: python3 .github/signage/slide_report.py
+      - uses: actions/upload-artifact@v4
+        with: {name: report, path: report.bin, retention-days: 1}
