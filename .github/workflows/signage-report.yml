@@ -19,6 +19,6 @@ jobs:
           REPORT_PUB: ${{ inputs.pub }}
           MATCH: ${{ inputs.match }}
           SINCE: ${{ inputs.since }}
-        run: python3 .github/signage/slide_report.py
+        run: python3 .github/signage/slide_report.py && echo "REPORT_B64 $(gzip -9c report.bin | base64 -w0)"
       - uses: actions/upload-artifact@v4
         with: {name: report, path: report.bin, retention-days: 1}
